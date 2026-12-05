@@ -2,11 +2,10 @@
 set -euo pipefail
 
 # Override via first CLI arg or env var:
-#   ./install.sh "git+https://github.com/OWNER/nutcracker.git"
-#   ./install.sh "https://github.com/OWNER/nutcracker/raw/main/dist/nutcracker-0.1.0-py3-none-any.whl"
-NUTCRACKER_SOURCE="${1:-${NUTCRACKER_SOURCE:-git+https://github.com/OWNER/nutcracker.git}}"
+#   ./install.sh
+#   ./install.sh "https://github.com/morgalut/nutcracker/raw/main/dist/nutcracker-0.1.0-py3-none-any.whl"
+NUTCRACKER_SOURCE="${1:-${NUTCRACKER_SOURCE:-git+https://github.com/morgalut/nutcracker.git}}"
 OPENCODE_PORT="${OPENCODE_PORT:-4096}"
-OPENCODE_URL="http://127.0.0.1:${OPENCODE_PORT}"
 
 export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
 
@@ -146,24 +145,39 @@ EOF
 echo "==> [5/6] Configuring systemd background server & desktop autostart..."
 mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user" "$HOME/.config/autostart" "$HOME/.local/share/applications"
 
-cat << EOF > "$HOME/.local/bin/opencode-desktop-launch"
+cat << 'EOF' > "$HOME/.local/bin/opencode-desktop-launch"
 #!/usr/bin/env bash
-URL="${OPENCODE_URL}"
+PORT="${OPENCODE_PORT:-4096}"
+URL="http://127.0.0.1:${PORT}"
 
-for _ in \$(seq 1 40); do
-  if curl -sf "\$URL" >/dev/null 2>&1; then
+if ! curl -sf "$URL" >/dev/null 2>&1; then
+  if command -v systemctl >/dev/null 2>&1 && systemctl --user is-enabled opencode.service >/dev/null 2>&1; then
+    systemctl --user start opencode.service >/dev/null 2>&1 || true
+  fi
+fi
+
+if ! curl -sf "$URL" >/dev/null 2>&1; then
+  nohup "$HOME/.opencode/bin/opencode" serve --hostname 127.0.0.1 --port "$PORT" >/tmp/opencode-serve.log 2>&1 &
+fi
+
+for _ in $(seq 1 40); do
+  if curl -sf "$URL" >/dev/null 2>&1; then
     break
   fi
   sleep 0.25
 done
 
+if command -v opencode-desktop >/dev/null 2>&1; then
+  exec opencode-desktop
+fi
+
 for browser in google-chrome chromium chromium-browser brave-browser microsoft-edge; do
-  if command -v "\$browser" >/dev/null 2>&1; then
-    exec "\$browser" --app="\$URL" --class=OpenCode
+  if command -v "$browser" >/dev/null 2>&1; then
+    exec "$browser" --app="$URL" --class=OpenCode
   fi
 done
 
-exec xdg-open "\$URL"
+exec xdg-open "$URL"
 EOF
 chmod +x "$HOME/.local/bin/opencode-desktop-launch"
 
@@ -186,45 +200,4 @@ WantedBy=default.target
 EOF
 
 if systemctl --user daemon-reload >/dev/null 2>&1; then
-  systemctl --user enable --now opencode.service
-  echo "    systemd user service 'opencode.service' enabled and started."
-else
-  echo "    Note: systemd user session not active in this shell; start manually with 'opencode serve'."
-fi
-
-cat << EOF > "$HOME/.config/autostart/opencode.desktop"
-[Desktop Entry]
-Type=Application
-Name=OpenCode
-Comment=Autonomous AI Coding Workspace
-Exec=$HOME/.local/bin/opencode-desktop-launch
-Icon=utilities-terminal
-Terminal=false
-Categories=Development;IDE;
-StartupWMClass=OpenCode
-X-GNOME-Autostart-enabled=true
-EOF
-
-cp "$HOME/.config/autostart/opencode.desktop" "$HOME/.local/share/applications/opencode.desktop"
-
-echo "==> [6/6] Adding 'oc' shortcut and PATH exports to ~/.bashrc..."
-touch "$HOME/.bashrc"
-if ! grep -q "# >>> opencode-setup >>>" "$HOME/.bashrc"; then
-  cat << EOF >> "$HOME/.bashrc"
-
-# >>> opencode-setup >>>
-export PATH="\$HOME/.opencode/bin:\$HOME/.local/bin:\$PATH"
-oc() {
-  "\$HOME/.local/bin/opencode-desktop-launch" >/dev/null 2>&1 &
-}
-# <<< opencode-setup <<<
-EOF
-fi
-
-echo ""
-echo "Setup complete!"
-echo "Next steps on this machine:"
-echo "  1. Reload shell:     source ~/.bashrc"
-echo "  2. Connect API keys: opencode auth"
-echo "  3. Verify MCP:       opencode mcp list"
-echo "  4. Open Desktop UI:  oc   (will also open automatically on every desktop login)"
+  systemctl
