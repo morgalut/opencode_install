@@ -15,6 +15,7 @@ A single-file, idempotent Linux installer (`https://github.com/morgalut/opencode
 3. **Visual Diff & Human Approval Rules (`~/.config/opencode/AGENTS.md`):**
    - Enforces side-by-side/unified diff inspection (`tui.diff_style: auto`) before modifying existing files.
    - Requires full content preview and explicit user approval (`ask`) before creating new files or running shell commands.
+   - Opens a VS Code Dark+ desktop patch review with syntax highlighting and inline line notes. Requesting changes or closing the window does not authorize a write. Requires Python 3 with Tk and Pygments.
    - Blocks automatic `git commit` and `git push` actions.
 4. **Zero-Touch Desktop Autostart & Smart Launcher (`systemd` + XDG Autostart):**
    - Registers and starts `opencode.service` (`systemd --user`) on `http://127.0.0.1:4096`.
@@ -24,6 +25,8 @@ A single-file, idempotent Linux installer (`https://github.com/morgalut/opencode
 ---
 
 ## Quick Install (Fresh Linux Machine)
+
+Run this Linux installer as your normal desktop user, without sudo. It checks writable installation directories; macOS and native Windows stop before any changes. No kernel permissions are required. At completion it checks the CLI, viewer imports, `/code` command, configuration and, when started, the user service.
 
 ### Option A: One-Line Remote Install (Default Git Repo)
 Install directly from GitHub using the default `morgalut/nutcracker` repository:
@@ -49,6 +52,10 @@ chmod +x install.sh
 ```
 
 ---
+
+## Start reviewing code
+
+In OpenCode, enter `/code README.md` to view and annotate a file, or `/code fix the startup message` to propose a change. Click a row and type your note, then click another row to add another. Use **Request changes** to send patch feedback; only **Approve exact patch** authorizes writing.
 
 ## Startup After Install (One-Time Activation)
 
